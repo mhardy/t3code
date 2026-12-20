@@ -220,11 +220,93 @@ export default function ProjectScriptsControl({
     </>
   );
 
+  const renderScriptLabel = (script: ProjectScript) => {
+    const label = projectScriptMenuLabel(script, messages);
+    const nameStart = label.indexOf(script.name);
+    return nameStart < 0 ? (
+      label
+    ) : (
+      <>
+        {label.slice(0, nameStart)}
+        <bdi dir={textDirection(script.name)}>{script.name}</bdi>
+        {label.slice(nameStart + script.name.length)}
+      </>
+    );
+  };
+
+  const panelScriptRows = (
+    <div role="group" aria-label={gt`Project scripts`} className="flex w-full flex-col">
+      {scripts.map((script) => {
+        const shortcutLabel = shortcutLabelForCommand(
+          keybindings,
+          commandForProjectScript(script.id),
+        );
+        return (
+          <div key={script.id} className="group/script relative">
+            <ThreadDetailsControl
+              aria-disabled={!onRunScript || undefined}
+              title={
+                onRunScript
+                  ? undefined
+                  : gt`Pair this client again with permission to run terminal commands.`
+              }
+              onClick={() => onRunScript?.(script)}
+            >
+              <ScriptIcon icon={script.icon} className={THREAD_DETAILS_PANEL_ICON_CLASS} />
+              <span className={cn("min-w-0 truncate", THREAD_DETAILS_PANEL_LABEL_CLASS)}>
+                {renderScriptLabel(script)}
+              </span>
+              {shortcutLabel && (
+                <span className="ms-auto transition-opacity group-focus-within/script:opacity-0 group-hover/script:opacity-0">
+                  <MenuShortcut className="ms-0">{shortcutLabel}</MenuShortcut>
+                </span>
+              )}
+            </ThreadDetailsControl>
+            <span className="absolute end-1 top-1/2 -translate-y-1/2 opacity-0 transition-opacity group-focus-within/script:opacity-100 group-hover/script:opacity-100 pointer-coarse:opacity-100">
+              <ThreadDetailsControl
+                part="icon"
+                aria-label={gt`Edit ${{ name: script.name }}`}
+                onClick={() => openEditDialog(script)}
+              >
+                <SettingsIcon className="size-3.5" />
+              </ThreadDetailsControl>
+            </span>
+          </div>
+        );
+      })}
+      {importableScripts.map((fileScript) => (
+        <ThreadDetailsControl
+          key={`${fileScript.name} ${fileScript.command}`}
+          onClick={() => void importFileScript(fileScript)}
+        >
+          <ScriptIcon
+            icon={fileScript.icon ?? "play"}
+            className={THREAD_DETAILS_PANEL_ICON_CLASS}
+          />
+          <span
+            dir={textDirection(fileScript.name)}
+            className={cn("min-w-0 truncate", THREAD_DETAILS_PANEL_LABEL_CLASS)}
+          >
+            {fileScript.name}
+          </span>
+          <DownloadIcon
+            className="ms-auto size-3.5 text-muted-foreground"
+            aria-label={gt({ context: "verb, import an action from t3.json" })`Import`}
+          />
+        </ThreadDetailsControl>
+      ))}
+      <ThreadDetailsControl tone="muted" onClick={openAddDialog}>
+        <PlusIcon className={THREAD_DETAILS_PANEL_ICON_CLASS} />
+        <span className={cn("min-w-0 truncate", THREAD_DETAILS_PANEL_LABEL_CLASS)}>
+          {gt`Add project script`}
+        </span>
+      </ThreadDetailsControl>
+    </div>
+  );
+
   const scriptItems = (
     <>
       {scripts.map((script) => {
-        const label = projectScriptMenuLabel(script, messages);
-        const nameStart = label.indexOf(script.name);
         const shortcutLabel = shortcutLabelForCommand(
           keybindings,
           commandForProjectScript(script.id),
@@ -238,17 +320,7 @@ export default function ProjectScriptsControl({
             onClick={() => onRunScript?.(script)}
           >
             <ScriptIcon icon={script.icon} className="size-4" />
-            <MenuItemLabel>
-              {nameStart < 0 ? (
-                label
-              ) : (
-                <>
-                  {label.slice(0, nameStart)}
-                  <bdi dir={textDirection(script.name)}>{script.name}</bdi>
-                  {label.slice(nameStart + script.name.length)}
-                </>
-              )}
-            </MenuItemLabel>
+            <MenuItemLabel>{renderScriptLabel(script)}</MenuItemLabel>
             <span className="relative ms-auto flex h-6 min-w-6 items-center justify-end">
               {shortcutLabel &&
                 (presentation === "menu" ? (
@@ -338,6 +410,8 @@ export default function ProjectScriptsControl({
             </MenuItem>
           )}
         </>
+      ) : isPanel && (scripts.length > 0 || importableScripts.length > 0) ? (
+        panelScriptRows
       ) : primaryScript ? (
         <ActionGroup
           role="group"
@@ -425,66 +499,22 @@ export default function ProjectScriptsControl({
           </Menu>
         </ActionGroup>
       ) : scripts.length > 0 || importableScripts.length > 0 ? (
-        isPanel ? (
-          <div
-            role="group"
-            aria-label={gt`Project actions`}
-            className={THREAD_DETAILS_PANEL_SPLIT_GROUP_CLASS}
-            ref={panelAnchorRef}
+        <Menu
+          highlightItemOnHover={false}
+          open={actionsMenuOpen.imports}
+          onOpenChange={(open) => openActionsMenu({ scripts: false, imports: open })}
+        >
+          <MenuTrigger
+            render={<Button size="xs" variant="outline" aria-label={gt`Project actions`} />}
           >
-            <ThreadDetailsControl
-              size="sm"
-              variant="ghost"
-              part="primary"
-              aria-label={gt`Project actions`}
-              onClick={() => openActionsMenu({ scripts: false, imports: true })}
-            >
-              <WrenchIcon className={THREAD_DETAILS_PANEL_ICON_CLASS} />
-              <span className={cn("min-w-0 truncate", THREAD_DETAILS_PANEL_LABEL_CLASS)}>
-                <T context="project actions menu">Actions</T>
-              </span>
-            </ThreadDetailsControl>
-            <span aria-hidden="true" className={THREAD_DETAILS_PANEL_SPLIT_SEPARATOR_CLASS} />
-            <Menu
-              highlightItemOnHover={false}
-              open={actionsMenuOpen.imports}
-              onOpenChange={(open) => openActionsMenu({ scripts: false, imports: open })}
-            >
-              <MenuTrigger
-                render={
-                  <ThreadDetailsControl
-                    size="sm"
-                    variant="ghost"
-                    part="secondary"
-                    aria-label={gt`Choose project action`}
-                  />
-                }
-              >
-                <ChevronDownIcon className={THREAD_DETAILS_PANEL_CHEVRON_CLASS} />
-              </MenuTrigger>
-              <MenuPopup align="end" anchor={panelAnchorRef} className="w-(--anchor-width)">
-                {scriptItems}
-              </MenuPopup>
-            </Menu>
-          </div>
-        ) : (
-          <Menu
-            highlightItemOnHover={false}
-            open={actionsMenuOpen.imports}
-            onOpenChange={(open) => openActionsMenu({ scripts: false, imports: open })}
-          >
-            <MenuTrigger
-              render={<Button size="xs" variant="outline" aria-label={gt`Project actions`} />}
-            >
-              <WrenchIcon className="size-3.5" />
-              <span className="sr-only @3xl/header-actions:not-sr-only @3xl/header-actions:ml-0.5">
-                <T context="project actions menu">Actions</T>
-              </span>
-              <ChevronDownIcon className="size-3.5" />
-            </MenuTrigger>
-            <MenuPopup align="end">{scriptItems}</MenuPopup>
-          </Menu>
-        )
+            <WrenchIcon className="size-3.5" />
+            <span className="sr-only @3xl/header-actions:not-sr-only @3xl/header-actions:ml-0.5">
+              <T context="project actions menu">Actions</T>
+            </span>
+            <ChevronDownIcon className="size-3.5" />
+          </MenuTrigger>
+          <MenuPopup align="end">{scriptItems}</MenuPopup>
+        </Menu>
       ) : (
         <SharedTooltipTrigger
           render={
